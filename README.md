@@ -289,7 +289,7 @@ codex --worktree                          # run in a new managed Git worktree
 
 # Approval settings
 codex -a on-request                       # the model decides when to ask
-codex -a never exec "task"                # never ask
+codex -a never "task"                     # never ask in this interactive session
 
 # Sandbox settings
 codex --sandbox read-only                 # default
