@@ -4,7 +4,7 @@
 
 <a href="https://openai.com/codex/"><img width="763" height="341" alt="Codex cheat sheet" src="assets/image.png" /></a>
 
-> A working reference for the OpenAI Codex CLI. Every command below was checked against `codex-cli 0.164.0` and the [official docs](https://developers.openai.com/codex).
+> A working reference for the OpenAI Codex CLI. CLI reference checked against `codex-cli 0.180.0` and the [official docs](https://developers.openai.com/codex).
 
 </div>
 
@@ -118,7 +118,7 @@ Enter                     # inject new instructions into the running turn
 <details>
 <summary><strong>Slash Commands</strong></summary>
 
-Type `/` in the TUI to see the list for your build. The commands in 0.164.0:
+Type `/` in the TUI to see the list for your build. Selected [commands in 0.180.0](https://github.com/openai/codex/blob/rust-v0.180.0/codex-rs/tui/src/slash_command.rs) vary by platform and enabled features.
 
 ```bash
 # Session
@@ -129,7 +129,10 @@ Type `/` in the TUI to see the list for your build. The commands in 0.164.0:
 /archive                  # archive the current session and exit
 /delete                   # permanently delete the current session and exit
 /compact                  # summarize the conversation to free up context
-/undo                     # undo recent turns
+/clear                    # clear the terminal and start a new chat
+/side                     # start a side conversation (alias: /btw)
+/agents                   # open the agent command center
+/subagents                # switch between subagents in this session
 /status                   # show session config and token usage
 /usage                    # view account token usage
 /cd <dir>                 # change the working directory
@@ -138,15 +141,16 @@ Type `/` in the TUI to see the list for your build. The commands in 0.164.0:
 
 # Model and behavior
 /model                    # choose model and reasoning effort
-/presets                  # choose a power preset
+/presets                  # save or run reusable prompts and slash commands
 /permissions              # configure what Codex can do without approval
 /plan                     # switch to plan mode for multi-step work
 /goal                     # set or view a persistent task goal
 /approve                  # approve one retry of an automatic-review denial
 /experimental             # toggle experimental features
-/config                   # inspect the resolved configuration
+/config                   # configure Codex preferences
 /debug-config             # print config layer diagnostics
-/fast                     # toggle Fast mode (only when your model catalog offers it)
+/persistent               # enable persistent mode when available
+/warnings                 # inspect retained warnings and diagnostics
 
 # Code and review
 /review                   # review current changes and find issues
@@ -162,7 +166,7 @@ Type `/` in the TUI to see the list for your build. The commands in 0.164.0:
 /apps                     # browse apps (connectors)
 /hooks                    # view and manage lifecycle hooks
 /memories                 # configure memory use and generation
-/import                   # import Claude Code or Cursor setup
+/import                   # import Claude Code setup, project, or recent chats
 /ide                      # include open files and IDE context
 
 # Environment and shell
@@ -172,6 +176,7 @@ Type `/` in the TUI to see the list for your build. The commands in 0.164.0:
 /stop                     # stop all background terminals (alias: /clean)
 /raw                      # toggle raw scrollback mode
 /daemon                   # manage the shared app-server daemon
+/rc                       # manage remote control (alias: /remote)
 /voice                    # voice input
 /daybreak                 # Daybreak access program
 /setup-default-sandbox    # pick a default sandbox (Windows)
@@ -193,8 +198,6 @@ Type `/` in the TUI to see the list for your build. The commands in 0.164.0:
 /exit                     # exit Codex
 /feedback                 # send logs to maintainers
 ```
-
-Two notes on the older list of commands. `/personality` is not a CLI slash command; it belongs to the IDE extension. The agent switcher is `/agents` (plural), and `/subagents` also works.
 
 </details>
 
@@ -250,8 +253,6 @@ codex queue --thread <ID> --message "text"   # queue a message for a running ses
 | `codex delete` | Permanently delete a session |
 | `codex queue` | Queue a message for an existing session (`--thread`, `--message`) |
 | `codex agents` | Browse agent sessions on the shared local app-server daemon |
-| `codex apply` | Apply a Codex Cloud agent diff to your working tree (alias: `a`) |
-| `codex cloud` | Browse or execute Codex Cloud tasks (experimental) |
 | `codex plugin` | Install, list, and remove plugins; `codex plugin marketplace` manages sources |
 | `codex mcp` | Manage MCP servers (list, get, add, remove, login, logout) |
 | `codex app-server` | Run the app server (experimental) |
@@ -277,8 +278,8 @@ codex queue --thread <ID> --message "text"   # queue a message for a running ses
 
 ```bash
 # Model selection
-codex --model gpt-6.1-sol "your prompt"
-codex -m gpt-6-astra "hardest task"
+codex --model gpt-6.2-sol "your prompt"
+codex -m gpt-6.3-astra "hardest task"
 
 # Working directory
 codex --cd /path/to/project
@@ -288,7 +289,7 @@ codex --worktree                          # run in a new managed Git worktree
 
 # Approval settings
 codex -a on-request                       # the model decides when to ask
-codex exec -a never "task"                # never ask
+codex -a never exec "task"                # never ask
 
 # Sandbox settings
 codex --sandbox read-only                 # default
@@ -320,6 +321,10 @@ codex --oss --local-provider ollama       # or lmstudio
 # Config profiles
 codex -p work "your prompt"               # layers ~/.codex/work.config.toml
 
+# Cloud sessions
+codex --cloud
+codex --cloud --env "$ENV_ID" "review this repo"
+
 # Remote app server
 codex --remote ws://host:port
 codex --remote wss://host:port --remote-auth-token-env TOKEN_ENV
@@ -344,9 +349,8 @@ codex completion zsh
 # Project config: .codex/config.toml (trusted projects only;
 #   provider, auth, notification, and telemetry keys are ignored there)
 
-codex --model gpt-6.1-sol "your prompt"
-codex --config model="gpt-6.1-sol"
-codex --config 'compaction.keep.tokens=20000'
+codex --model gpt-6.2-sol "your prompt"
+# -c / --config is deprecated. Prefer dedicated flags or config.toml.
 
 # Useful config.toml keys
 # model, model_reasoning_effort, approval_policy, sandbox_mode,
@@ -358,59 +362,37 @@ codex --config 'compaction.keep.tokens=20000'
 <details>
 <summary><strong>Model Selection</strong></summary>
 
+Use `/model` to see the models and effort levels available to your account. Check the [model guide](https://developers.openai.com/codex/models) for plan and rollout details.
+
 ```bash
-model = "gpt-6.1-sol"               # Recommended for complex, repeated work
-model = "gpt-6-astra"              # Most capable; hardest end-to-end work
-model = "gpt-6-sol"                # Previous Sol generation
-model = "gpt-6-luna"               # Fastest and cheapest; focused, high-volume tasks
-model = "gpt-5.6-sol"              # Previous generation, still available during rollout
-model = "gpt-5.6-terra"
-model = "gpt-5.6-luna"
-
-# Reasoning effort
-model_reasoning_effort = "high"    # low, medium, high, xhigh
-
-# Available models as of October 2026
-# - gpt-6.1-sol   - near-Astra performance at a lower cost than Astra (recommended)
-# - gpt-6-astra  - most capable: code, apps, and research
-# - gpt-6-sol    - previous Sol generation
-# - gpt-6-luna   - most efficient for focused, high-volume tasks
-# - gpt-5.6-sol / gpt-5.6-terra / gpt-5.6-luna - available during the rollout
-# - gpt-5.5      - retired from Codex with ChatGPT sign-in on Oct 14, 2026
-# - gpt-5.4 / gpt-5.4-mini - retired with ChatGPT sign-in on Aug 31, 2026
-# - gpt-5.2 / gpt-5.3-codex - deprecated in Codex with ChatGPT sign-in
-# - gpt-5.3-codex-spark - retired from the CLI and IDE on Sep 14, 2026
-
-# Other models through custom providers
-codex --oss --local-provider ollama
+codex debug models                         # print the model catalog
+codex -m gpt-6.2-sol                       # everyday coding
+codex -m gpt-6.3-astra                     # demanding tasks, where available
+codex --oss --local-provider ollama        # local model
 ```
 
-`codex debug models` prints the catalog available to your account, which is the fastest way to see what you can actually pick.
+Set a default in `~/.codex/config.toml`:
 
-Replacements for retired models:
-
-| Retired | Use instead |
-|---|---|
-| `gpt-5.5` | `gpt-6.1-sol`, or `gpt-6-luna` on Free and Go plans |
-| `gpt-5.4` | `gpt-6-sol` |
-| `gpt-5.4-mini` | `gpt-6-luna` |
-| `gpt-5.3-codex-spark` | `gpt-6.1-sol` |
-
-Retirements only affect sessions signed in with ChatGPT. API-key sessions are unaffected. See the [official Models page](https://developers.openai.com/codex/models).
+```toml
+model = "gpt-6.2-sol"
+```
 
 </details>
 
 <details>
 <summary><strong>Reasoning Effort</strong></summary>
 
+Choose an effort level with `/model` or set it for one non-interactive run:
+
 ```bash
-model_reasoning_effort = "low"       # Light in the desktop app
-model_reasoning_effort = "medium"
-model_reasoning_effort = "high"
-model_reasoning_effort = "xhigh"     # Extra High in the desktop app
+codex exec --effort high "review the migration plan"
 ```
 
-Max and Ultra exist on some models and plans. Ultra runs subagents, so it can split a large task into parallel pieces. GPT-6 Luna supports up to Max but not Ultra.
+For a persistent default, use a level supported by your model in `~/.codex/config.toml`:
+
+```toml
+model_reasoning_effort = "high"
+```
 
 </details>
 
@@ -798,5 +780,5 @@ This structure grew out of [claude-code-cheat-sheet](https://github.com/Njengah/
 
 ---
 
-**Last updated: October 2026**
-**Based on**: OpenAI Codex CLI (codex-cli 0.164.0, npm: `@openai/codex`)
+**Last updated: December 23, 2026**
+**Based on**: OpenAI Codex CLI (codex-cli 0.180.0, npm: `@openai/codex`)
